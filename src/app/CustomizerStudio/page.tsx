@@ -83,13 +83,19 @@ export default function CustomizerStudioPage() {
     doubleBorderColor,
     text,
     fontStyle,
+    quantity: customQty,
   }: {
     baseColor: string;
     singleBorderColor: string;
     doubleBorderColor: string;
     text: string;
     fontStyle: string;
+    quantity: number;
   }) => {
+    const finalQty = customQty && customQty > 0 ? customQty : quantity;
+    if (customQty && customQty > 0) {
+      setQuantity(customQty);
+    }
     const baseName = getColorNameFromHex(baseColor);
     const customCol: ProductColor = {
       id: `custom-${baseColor.replace('#', '')}`,
@@ -99,7 +105,7 @@ export default function CustomizerStudioPage() {
     };
     setSelectedColor(customCol);
 
-    const notes = `Custom Design Studio Specifications:\n• Product Style: ${product.title}\n• Custom Lettering: "${text}"\n• Typography: ${fontStyle}\n• Base Fabric Color: ${formatColorWithHex(baseName, baseColor)}\n• Primary Border: ${singleBorderColor === 'transparent' ? 'None' : formatColorWithHex(getColorNameFromHex(singleBorderColor), singleBorderColor)}\n• Accent Border: ${doubleBorderColor === 'transparent' ? 'None' : formatColorWithHex(getColorNameFromHex(doubleBorderColor), doubleBorderColor)}`;
+    const notes = `Custom Design Studio Specifications:\n• Product Style: ${product.title}\n• Order Quantity: ${finalQty} units\n• Custom Lettering: "${text}"\n• Typography: ${fontStyle}\n• Base Fabric Color: ${formatColorWithHex(baseName, baseColor)}\n• Primary Border: ${singleBorderColor === 'transparent' ? 'None' : formatColorWithHex(getColorNameFromHex(singleBorderColor), singleBorderColor)}\n• Accent Border: ${doubleBorderColor === 'transparent' ? 'None' : formatColorWithHex(getColorNameFromHex(doubleBorderColor), doubleBorderColor)}`;
     setCustomizerNotes(notes);
     setIsEnquiryOpen(true);
   };
@@ -186,6 +192,7 @@ export default function CustomizerStudioPage() {
             productTitle={product.title}
             productPrice={`${product.currency.symbol}${unitPrice}`}
             initialBaseColor={selectedColor.hex}
+            initialQuantity={quantity}
             buttonLabel="Transfer Custom Design To Enquiry / Quote"
             onEnquireCustom={handleEnquireCustom}
           />

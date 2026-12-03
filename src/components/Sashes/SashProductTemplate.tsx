@@ -54,18 +54,8 @@ interface SashProductTemplateProps {
 }
 
 export default function SashProductTemplate({ initialProduct }: SashProductTemplateProps) {
-  // Initialize with initialProduct directly or cached override to avoid any title flicker
-  const [product, setProduct] = useState<SashProductConfig>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const cached = getLocalStoredOverrides()[initialProduct.slug];
-        if (cached && (cached.title || cached.withoutLaceActual)) {
-          return applyOverrideToProduct(initialProduct, cached);
-        }
-      } catch {}
-    }
-    return initialProduct;
-  });
+  // Always initialize with initialProduct so Server SSR and Client hydration match 100%
+  const [product, setProduct] = useState<SashProductConfig>(initialProduct);
 
   const [selectedVariantKey, setSelectedVariantKey] = useState<'withoutLace' | 'withLace'>('withLace');
   const [selectedColor, setSelectedColor] = useState<ProductColor>(initialProduct.colors[0]);
@@ -923,8 +913,13 @@ export default function SashProductTemplate({ initialProduct }: SashProductTempl
             productTitle={product.title}
             productPrice={`${product.currency.symbol}${effectiveUnitPrice}`}
             initialBaseColor={selectedColor.hex}
+            initialQuantity={quantity}
             buttonLabel="Transfer Custom Design To Enquiry"
-            onEnquireCustom={({ baseColor, singleBorderColor, doubleBorderColor, text, fontStyle }) => {
+            onEnquireCustom={({ baseColor, singleBorderColor, doubleBorderColor, text, fontStyle, quantity: customQty }) => {
+              const finalQty = customQty && customQty > 0 ? customQty : quantity;
+              if (customQty && customQty > 0) {
+                setQuantity(customQty);
+              }
               const baseName = getColorNameFromHex(baseColor);
               const customCol: ProductColor = {
                 id: `custom-${baseColor.replace('#', '')}`,
@@ -933,7 +928,7 @@ export default function SashProductTemplate({ initialProduct }: SashProductTempl
                 borderHex: '#dfad2d',
               };
               setSelectedColor(customCol);
-              const notes = `Custom Design Specifications:\n• Custom Lettering: "${text}"\n• Typography: ${fontStyle}\n• Base Fabric Color: ${formatColorWithHex(baseName, baseColor)}\n• Primary Border: ${singleBorderColor === 'transparent' ? 'None' : formatColorWithHex(getColorNameFromHex(singleBorderColor), singleBorderColor)}\n• Accent Border: ${doubleBorderColor === 'transparent' ? 'None' : formatColorWithHex(getColorNameFromHex(doubleBorderColor), doubleBorderColor)}`;
+              const notes = `Custom Design Specifications:\n• Order Quantity: ${finalQty} units\n• Custom Lettering: "${text}"\n• Typography: ${fontStyle}\n• Base Fabric Color: ${formatColorWithHex(baseName, baseColor)}\n• Primary Border: ${singleBorderColor === 'transparent' ? 'None' : formatColorWithHex(getColorNameFromHex(singleBorderColor), singleBorderColor)}\n• Accent Border: ${doubleBorderColor === 'transparent' ? 'None' : formatColorWithHex(getColorNameFromHex(doubleBorderColor), doubleBorderColor)}`;
               setCustomizerNotes(notes);
               setIsEnquiryOpen(true);
             }}

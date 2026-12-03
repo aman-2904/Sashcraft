@@ -247,9 +247,8 @@ export async function saveProductOverride(
 
   // 3. Persist into Supabase sash_products table
   try {
-    const updateFields: Record<string, any> = {
+    const baseFields: Record<string, any> = {
       title: override.title,
-      name: override.title,
       in_stock: override.inStock,
       without_lace_actual: override.withoutLaceActual,
       without_lace_discounted: override.withoutLaceDiscounted,
@@ -259,53 +258,110 @@ export async function saveProductOverride(
     };
 
     if (override.images !== undefined) {
-      updateFields.images = override.images;
+      baseFields.images = override.images;
     }
     if (override.withLaceImages !== undefined) {
-      updateFields.with_lace_images = override.withLaceImages;
+      baseFields.with_lace_images = override.withLaceImages;
     }
     if (override.withoutLaceImages !== undefined) {
-      updateFields.without_lace_images = override.withoutLaceImages;
+      baseFields.without_lace_images = override.withoutLaceImages;
     }
 
-    // First attempt direct update by slug (guarantees seamless update on existing records across all browsers)
-    const { data: updatedRows, error: updateError } = await supabase
-      .from('sash_products')
-      .update(updateFields)
-      .eq('slug', override.slug)
-      .select('id, slug, title');
+    // Auto-adaptive schema persistence:
+    // If Supabase returns schema cache mismatch for a specific column,
+    // adapt the payload and retry automatically without failing the user's save.
+    let currentFields = { ...baseFields };
+    let lastError: string | null = null;
+    const maxRetries = 6;
 
-    if (!updateError && updatedRows && updatedRows.length > 0) {
-      return { success: true };
+    for (let attempt = 0; attempt < maxRetries; attempt++) {
+      // 3a. First attempt direct update by slug
+      const { data: updatedRows, error: updateError } = await supabase
+        .from('sash_products')
+        .update(currentFields)
+        .eq('slug', override.slug)
+        .select('id, slug');
+
+      if (!updateError && updatedRows && updatedRows.length > 0) {
+        return { success: true };
+      }
+
+      if (updateError) {
+        const match = updateError.message.match(/Could not find the '([^']+)' column/i);
+        if (match && match[1]) {
+          const col = match[1];
+          if (col === 'title' && currentFields.title && !currentFields.name) {
+            // Table might use 'name' instead of 'title'
+            currentFields.name = currentFields.title;
+            delete currentFields.title;
+          } else {
+            delete currentFields[col];
+          }
+          lastError = updateError.message;
+          continue;
+        }
+      }
+
+      // 3b. If update didn't match rows, perform upsert by slug
+      const payload = {
+        id: override.id || override.slug,
+        slug: override.slug,
+        ...currentFields,
+      };
+
+      const { error: upsertSlugError } = await supabase
+        .from('sash_products')
+        .upsert(payload, { onConflict: 'slug' });
+
+      if (!upsertSlugError) {
+        return { success: true };
+      }
+
+      const matchSlug = upsertSlugError.message.match(/Could not find the '([^']+)' column/i);
+      if (matchSlug && matchSlug[1]) {
+        const col = matchSlug[1];
+        if (col === 'title' && currentFields.title && !currentFields.name) {
+          currentFields.name = currentFields.title;
+          delete currentFields.title;
+        } else {
+          delete currentFields[col];
+        }
+        lastError = upsertSlugError.message;
+        continue;
+      }
+
+      // 3c. Fallback upsert on primary key id
+      const { error: upsertIdError } = await supabase
+        .from('sash_products')
+        .upsert(payload, { onConflict: 'id' });
+
+      if (!upsertIdError) {
+        return { success: true };
+      }
+
+      const matchId = upsertIdError.message.match(/Could not find the '([^']+)' column/i);
+      if (matchId && matchId[1]) {
+        const col = matchId[1];
+        if (col === 'title' && currentFields.title && !currentFields.name) {
+          currentFields.name = currentFields.title;
+          delete currentFields.title;
+        } else {
+          delete currentFields[col];
+        }
+        lastError = upsertIdError.message;
+        continue;
+      }
+
+      lastError = upsertIdError.message || upsertSlugError.message || updateError?.message || null;
+      break;
     }
 
-    // If row didn't exist yet, perform upsert / insert
-    const payload = {
-      id: override.id || override.slug,
-      slug: override.slug,
-      ...updateFields,
-    };
-
-    const { error: upsertSlugError } = await supabase
-      .from('sash_products')
-      .upsert(payload, { onConflict: 'slug' });
-
-    if (!upsertSlugError) {
-      return { success: true };
+    if (lastError) {
+      console.warn('Supabase save warning (ensure title and image columns exist):', lastError);
+      return { success: false, error: lastError };
     }
 
-    // Fallback upsert on primary key id
-    const { error: upsertIdError } = await supabase
-      .from('sash_products')
-      .upsert(payload, { onConflict: 'id' });
-
-    if (!upsertIdError) {
-      return { success: true };
-    }
-
-    const errMessage = upsertIdError.message || upsertSlugError.message || updateError?.message;
-    console.warn('Supabase save warning (ensure title column exists):', errMessage);
-    return { success: false, error: errMessage };
+    return { success: true };
   } catch (err: any) {
     console.error('Supabase save error:', err);
     return { success: false, error: err?.message || 'Database connection error' };

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ShoppingCart, Plus, X } from "lucide-react";
+import { ShoppingCart, Plus, Minus, X } from "lucide-react";
 import { COLOR_PALETTE_ROWS, getColorNameFromHex } from "@/utils/colorPalette";
 
 export interface CustomizerProps {
@@ -9,6 +9,7 @@ export interface CustomizerProps {
   productPrice?: string;
   initialBaseColor?: string;
   initialBorderColor?: string;
+  initialQuantity?: number;
   buttonLabel?: string;
   onEnquireCustom?: (customDetails: {
     baseColor: string;
@@ -16,6 +17,7 @@ export interface CustomizerProps {
     doubleBorderColor: string;
     text: string;
     fontStyle: string;
+    quantity: number;
   }) => void;
 }
 
@@ -24,6 +26,7 @@ export default function Customizer({
   productPrice,
   initialBaseColor,
   initialBorderColor,
+  initialQuantity,
   buttonLabel,
   onEnquireCustom,
 }: CustomizerProps = {}) {
@@ -32,6 +35,7 @@ export default function Customizer({
   const [doubleBorderColor, setDoubleBorderColor] = useState("#c9aa66");
   const [text, setText] = useState("CLASS OF 2026");
   const [fontStyle, setFontStyle] = useState("Serif"); // Serif, Modern, Classic
+  const [quantity, setQuantity] = useState<number>(initialQuantity && initialQuantity > 0 ? initialQuantity : 1);
   const [openPicker, setOpenPicker] = useState<string | null>(null);
 
   const extendedFonts = [
@@ -291,8 +295,14 @@ export default function Customizer({
             <div className="text-gray-500">
               Selected Item: <span className="font-bold text-gray-900">{productTitle || "Custom Graduation Sash"}</span>
             </div>
-            <div className="text-gray-500">
-              Estimated Price: <span className="font-bold text-[#c19b38]">{productPrice || "₹499.00"}</span>
+            <div className="text-gray-500 text-right">
+              Estimated Price:{" "}
+              <span className="font-bold text-[#c19b38]">{productPrice || "₹499.00"}</span>
+              {quantity > 1 && (
+                <span className="text-xs text-gray-400 block sm:inline sm:ml-1 font-medium">
+                  ({quantity} units)
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -500,19 +510,92 @@ export default function Customizer({
             </div>
           </div>
 
+          {/* 6. Quantity Selector */}
+          <div className="flex flex-col gap-2.5">
+            <div className="flex items-center justify-between">
+              <label className="text-[#c19b38] text-[10.5px] font-bold tracking-widest uppercase flex items-center gap-1.5">
+                <span>6. QUANTITY</span>
+                <span className="text-[10px] text-gray-400 font-normal lowercase">(units)</span>
+              </label>
+              {quantity >= 10 && (
+                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                  Bulk pricing eligible
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+              {/* Stepper with - / input / + */}
+              <div className="flex items-center justify-between border border-gray-200 bg-gray-50/80 rounded-[12px] p-1 shadow-xs hover:border-gray-300 transition-colors">
+                <button
+                  type="button"
+                  onClick={() => setQuantity((prev) => Math.max(1, prev - 1))}
+                  disabled={quantity <= 1}
+                  className="w-9 h-9 flex items-center justify-center rounded-lg bg-white border border-gray-200 text-gray-700 hover:bg-gray-100 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer shadow-xs"
+                  title="Decrease quantity"
+                >
+                  <Minus size={15} strokeWidth={2.5} />
+                </button>
+
+                <input
+                  type="number"
+                  min={1}
+                  max={10000}
+                  value={quantity}
+                  onChange={(e) => {
+                    const val = parseInt(e.target.value, 10);
+                    setQuantity(isNaN(val) || val < 1 ? 1 : val);
+                  }}
+                  className="w-16 text-center bg-transparent text-sm font-bold text-gray-900 focus:outline-none"
+                />
+
+                <button
+                  type="button"
+                  onClick={() => setQuantity((prev) => prev + 1)}
+                  className="w-9 h-9 flex items-center justify-center rounded-lg bg-white border border-gray-200 text-gray-700 hover:bg-gray-100 active:scale-95 transition-all cursor-pointer shadow-xs"
+                  title="Increase quantity"
+                >
+                  <Plus size={15} strokeWidth={2.5} />
+                </button>
+              </div>
+
+              {/* Quick Preset Buttons */}
+              <div className="flex-1 flex items-center gap-1.5 overflow-x-auto scrollbar-none py-0.5">
+                {[1, 5, 10, 25, 50, 100].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setQuantity(preset)}
+                    className={`flex-1 min-w-[36px] py-2 text-xs font-bold rounded-lg border transition-all cursor-pointer ${
+                      quantity === preset
+                        ? 'bg-[#c19b38] border-[#c19b38] text-white shadow-xs'
+                        : 'bg-white border-gray-200 text-gray-600 hover:border-[#c19b38]/60 hover:text-[#c19b38]'
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
           {/* Submit Button */}
           <div className="mt-2 pt-5 border-t border-gray-100 flex flex-col items-center gap-3">
             <button 
               type="button"
               onClick={() => {
                 if (onEnquireCustom) {
-                  onEnquireCustom({ baseColor, singleBorderColor, doubleBorderColor, text, fontStyle });
+                  onEnquireCustom({ baseColor, singleBorderColor, doubleBorderColor, text, fontStyle, quantity });
+                } else {
+                  window.location.href = '/CustomizerStudio';
                 }
               }}
               className="w-full bg-[#b8860b] hover:bg-[#a07409] text-white rounded-xl py-3.5 h-12 font-bold text-[13px] tracking-wide flex items-center justify-center gap-2 transition-all shadow-md hover:-translate-y-0.5 hover:shadow-lg cursor-pointer"
             >
               <ShoppingCart size={18} strokeWidth={2.5} />
-              {buttonLabel || "ADD CUSTOM DESIGN TO QUOTE / CART"}
+              {buttonLabel 
+                ? `${buttonLabel} (${quantity} ${quantity === 1 ? 'unit' : 'units'})`
+                : `ADD CUSTOM DESIGN TO QUOTE / CART (${quantity} ${quantity === 1 ? 'UNIT' : 'UNITS'})`}
             </button>
           </div>
 

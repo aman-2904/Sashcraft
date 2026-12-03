@@ -786,7 +786,7 @@ export default function AdminDashboard({ user, onSignOut }: AdminDashboardProps)
       );
     } else {
       setSavedProductToast(
-        `⚠ Updated locally! To sync across all browsers, run SQL: ALTER TABLE public.sash_products ADD COLUMN IF NOT EXISTS images JSONB; (${anySupabaseError || 'Check Supabase table'})`
+        `⚠ Saved locally in this browser. Supabase returned: ${anySupabaseError || 'Check Supabase table'}. Run the SQL script in Supabase SQL editor to sync live across all browsers.`
       );
     }
     setTimeout(() => setSavedProductToast(null), 5500);
