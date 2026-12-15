@@ -2,7 +2,7 @@ export type StoleFabricId = 'heavy' | 'satin' | 'velvet';
 
 export interface StoleFabricInfo {
   id: StoleFabricId;
-  name: 'Heavy Fabric' | 'Satin Fabric' | 'Velvet Fabric';
+  name: string;
   tagline: string;
   description: string;
   badge: string;
@@ -13,7 +13,7 @@ export interface StoleFabricInfo {
 export interface StoleVariant {
   id: string;
   fabricId: StoleFabricId;
-  fabricName: 'Heavy Fabric' | 'Satin Fabric' | 'Velvet Fabric';
+  fabricName: string;
   size: string;
   layer: 'Double Layer' | 'Single Layer' | null;
   finish: string;

@@ -353,6 +353,58 @@ export default function StolesAdminPanel() {
               </div>
             </div>
 
+            {/* Fabric Name & Badge */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block mb-1">
+                  Fabric Name (Stored in DB)
+                </label>
+                <input
+                  type="text"
+                  value={currentFabric.name}
+                  onChange={(e) => {
+                    const newName = e.target.value;
+                    setCatalog((prev) => ({
+                      ...prev,
+                      fabrics: {
+                        ...prev.fabrics,
+                        [activeFabricTab]: {
+                          ...prev.fabrics[activeFabricTab],
+                          name: newName,
+                        },
+                      },
+                      variants: prev.variants.map((v) =>
+                        v.fabricId === activeFabricTab ? { ...v, fabricName: newName } : v
+                      ),
+                    }));
+                  }}
+                  className="w-full px-3.5 py-2 bg-black/50 border border-gray-700 rounded-xl text-xs font-bold text-white focus:outline-none focus:border-[#dfad2d]"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block mb-1">
+                  Fabric Badge
+                </label>
+                <input
+                  type="text"
+                  value={currentFabric.badge}
+                  onChange={(e) =>
+                    setCatalog((prev) => ({
+                      ...prev,
+                      fabrics: {
+                        ...prev.fabrics,
+                        [activeFabricTab]: {
+                          ...prev.fabrics[activeFabricTab],
+                          badge: e.target.value,
+                        },
+                      },
+                    }))
+                  }
+                  className="w-full px-3.5 py-2 bg-black/50 border border-gray-700 rounded-xl text-xs text-[#dfad2d] font-semibold focus:outline-none focus:border-[#dfad2d]"
+                />
+              </div>
+            </div>
+
             {/* Fabric Tagline & Description */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>

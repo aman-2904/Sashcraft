@@ -1,6 +1,5 @@
 import { supabase } from './supabase/client';
 import {
-  DEFAULT_STOLES_CATALOG,
   DEFAULT_STOLES_FABRICS,
   DEFAULT_STOLES_VARIANTS,
   StoleFabricId,
@@ -12,8 +11,18 @@ import {
 export const STOLES_UPDATED_EVENT = 'sashcraft_stoles_updated';
 export const STOLES_CHANNEL_NAME = 'sashcraft_stoles_sync';
 const STOLES_STORAGE_KEY = 'sashcraft_stoles_catalog';
-export const STOLES_DB_SLUG = 'stoles-config';
 export const PRODUCT_IMAGES_BUCKET = 'product-images';
+
+function parseJsonArray(val: any): string[] {
+  if (Array.isArray(val)) return val;
+  if (typeof val === 'string') {
+    try {
+      const p = JSON.parse(val);
+      if (Array.isArray(p)) return p;
+    } catch {}
+  }
+  return [];
+}
 
 /**
  * Compress an image File to a JPEG Blob for fast web loading
@@ -154,41 +163,24 @@ export function mergeStolesCatalog(
     },
   };
 
-  const incomingVariantsMap = new Map<string, StoleVariant>();
-  if (Array.isArray(raw.variants)) {
-    raw.variants.forEach((v) => {
-      if (v && v.id) incomingVariantsMap.set(v.id, v);
-    });
-  }
-
-  const mergedVariants: StoleVariant[] = DEFAULT_STOLES_VARIANTS.map((defVar) => {
-    const override = incomingVariantsMap.get(defVar.id);
-    if (!override) return { ...defVar };
-    return {
-      ...defVar,
-      price:
-        typeof override.price === 'number' && override.price > 0
-          ? override.price
-          : defVar.price,
-      inStock: override.inStock !== undefined ? Boolean(override.inStock) : defVar.inStock,
-      images: Array.isArray(override.images) && override.images.length > 0
-        ? override.images
-        : defVar.images,
-    };
-  });
-
-  // Also include any custom variants added by admin that aren't in defaults
-  if (Array.isArray(raw.variants)) {
-    raw.variants.forEach((v) => {
-      if (v && v.id && !DEFAULT_STOLES_VARIANTS.some((d) => d.id === v.id)) {
-        mergedVariants.push(v);
-      }
-    });
-  }
+  const variants: StoleVariant[] =
+    Array.isArray(raw.variants) && raw.variants.length > 0
+      ? raw.variants.map((v) => ({
+          id: v.id,
+          fabricId: v.fabricId,
+          fabricName: mergedFabrics[v.fabricId]?.name || v.fabricName,
+          size: v.size,
+          layer: v.layer ?? null,
+          finish: v.finish,
+          price: Number(v.price) || 0,
+          inStock: v.inStock !== undefined ? Boolean(v.inStock) : true,
+          images: Array.isArray(v.images) ? v.images : [],
+        }))
+      : DEFAULT_STOLES_VARIANTS.map((v) => ({ ...v }));
 
   return {
     fabrics: mergedFabrics,
-    variants: mergedVariants,
+    variants,
     lastUpdated: raw.lastUpdated || new Date().toISOString(),
   };
 }
@@ -207,59 +199,86 @@ export function getLocalStolesCatalog(): StolesCatalogConfig {
   }
 }
 
-function extractCatalogFromRow(row: any): StolesCatalogConfig | null {
-  if (!row) return null;
-  const candidate = row.config || row.with_lace_images || row.images;
-  if (!candidate) return null;
-
-  try {
-    const parsed = typeof candidate === 'string' ? JSON.parse(candidate) : candidate;
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.fabrics && parsed.variants) {
-      return mergeStolesCatalog(parsed);
-    }
-    if (Array.isArray(parsed) && parsed[0] && parsed[0].fabrics && parsed[0].variants) {
-      return mergeStolesCatalog(parsed[0]);
-    }
-  } catch {
-    // ignore parse error
-  }
-  return null;
-}
-
+/**
+ * Fetch Stoles fabrics & variants directly from Supabase tables `stole_fabrics` and `stole_variants`
+ */
 export async function fetchStolesCatalog(): Promise<StolesCatalogConfig> {
   const localCatalog = getLocalStolesCatalog();
 
   try {
-    const { data, error } = await supabase
-      .from('sash_products')
-      .select('*')
-      .or(`slug.eq.${STOLES_DB_SLUG},id.eq.${STOLES_DB_SLUG}`)
-      .maybeSingle();
+    const [fabricsRes, variantsRes] = await Promise.all([
+      supabase.from('stole_fabrics').select('*').order('sort_order', { ascending: true }),
+      supabase.from('stole_variants').select('*').order('sort_order', { ascending: true }),
+    ]);
 
-    if (!error && data) {
-      const parsed = extractCatalogFromRow(data);
-      if (parsed) {
-        if (typeof window !== 'undefined') {
-          try {
-            localStorage.setItem(STOLES_STORAGE_KEY, JSON.stringify(parsed));
-          } catch {}
-        }
-        return parsed;
+    if (
+      !fabricsRes.error &&
+      !variantsRes.error &&
+      fabricsRes.data &&
+      fabricsRes.data.length > 0 &&
+      variantsRes.data &&
+      variantsRes.data.length > 0
+    ) {
+      const fabricsMap: Record<string, StoleFabricInfo> = { ...DEFAULT_STOLES_FABRICS };
+      fabricsRes.data.forEach((row: any) => {
+        const fId = row.id as StoleFabricId;
+        fabricsMap[fId] = {
+          id: fId,
+          name: row.name,
+          tagline: row.tagline || '',
+          description: row.description || '',
+          badge: row.badge || '',
+          images: parseJsonArray(row.images),
+          features: parseJsonArray(row.features),
+        };
+      });
+
+      const variantsList: StoleVariant[] = variantsRes.data.map((row: any) => {
+        const fId = row.fabric_id as StoleFabricId;
+        return {
+          id: row.id,
+          fabricId: fId,
+          fabricName: fabricsMap[fId]?.name || row.fabric_name,
+          size: row.size,
+          layer: row.layer || null,
+          finish: row.finish,
+          price: Number(row.price) || 0,
+          inStock: row.in_stock !== undefined ? Boolean(row.in_stock) : true,
+          images: parseJsonArray(row.images),
+        };
+      });
+
+      const liveCatalog = mergeStolesCatalog({
+        fabrics: fabricsMap as Record<StoleFabricId, StoleFabricInfo>,
+        variants: variantsList,
+        lastUpdated: new Date().toISOString(),
+      });
+
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem(STOLES_STORAGE_KEY, JSON.stringify(liveCatalog));
+        } catch {}
       }
+
+      return liveCatalog;
     }
   } catch (err) {
-    console.warn('Supabase stoles fetch failed, using local cache:', err);
+    console.warn('Supabase stoles tables fetch failed, using local cache:', err);
   }
 
   return localCatalog;
 }
 
+/**
+ * Save all Stole Fabrics and Stole Variants directly to Supabase `stole_fabrics` and `stole_variants`
+ */
 export async function saveStolesCatalog(
   catalog: StolesCatalogConfig
 ): Promise<{ success: boolean; error?: string }> {
+  const nowIso = new Date().toISOString();
   const payloadCatalog: StolesCatalogConfig = {
     ...catalog,
-    lastUpdated: new Date().toISOString(),
+    lastUpdated: nowIso,
   };
 
   if (typeof window !== 'undefined') {
@@ -283,52 +302,63 @@ export async function saveStolesCatalog(
     }
   }
 
-  // Persist to Supabase sash_products table
   try {
-    const prices = payloadCatalog.variants.map((v) => v.price).filter((p) => p > 0);
-    const minPrice = prices.length > 0 ? Math.min(...prices) : 249;
-    const maxPrice = prices.length > 0 ? Math.max(...prices) : 799;
+    const fabricOrder: StoleFabricId[] = ['heavy', 'satin', 'velvet'];
+    const fabricRows = fabricOrder.map((fId, idx) => {
+      const f = payloadCatalog.fabrics[fId];
+      return {
+        id: f.id,
+        name: f.name.trim(),
+        tagline: f.tagline.trim(),
+        description: f.description.trim(),
+        badge: f.badge.trim(),
+        images: f.images,
+        features: f.features,
+        sort_order: idx + 1,
+        updated_at: nowIso,
+      };
+    });
 
-    const baseRow: Record<string, any> = {
-      id: STOLES_DB_SLUG,
-      slug: STOLES_DB_SLUG,
-      title: 'Ceremonial Stoles Configurator',
-      category: 'Stoles',
-      tagline: 'Heavy Fabric, Satin & Velvet Stoles',
-      in_stock: true,
-      without_lace_actual: minPrice,
-      without_lace_discounted: minPrice,
-      with_lace_actual: maxPrice,
-      with_lace_discounted: maxPrice,
-      config: payloadCatalog,
-      with_lace_images: [payloadCatalog],
-      updated_at: new Date().toISOString(),
-    };
+    const { error: fabricsError } = await supabase
+      .from('stole_fabrics')
+      .upsert(fabricRows, { onConflict: 'id' });
 
-    let currentRow = { ...baseRow };
-    let lastError: string | null = null;
-
-    for (let attempt = 0; attempt < 4; attempt++) {
-      const { error: upsertError } = await supabase
-        .from('sash_products')
-        .upsert(currentRow, { onConflict: 'slug' });
-
-      if (!upsertError) {
-        return { success: true };
-      }
-
-      const match = upsertError.message.match(/Could not find the '([^']+)' column/i);
-      if (match && match[1]) {
-        delete currentRow[match[1]];
-        lastError = upsertError.message;
-        continue;
-      }
-
-      lastError = upsertError.message;
-      break;
+    if (fabricsError) {
+      return { success: false, error: fabricsError.message };
     }
 
-    return { success: false, error: lastError || 'Failed to save stoles catalog to Supabase' };
+    const variantRows = payloadCatalog.variants.map((v, idx) => ({
+      id: v.id,
+      fabric_id: v.fabricId,
+      fabric_name: payloadCatalog.fabrics[v.fabricId]?.name || v.fabricName,
+      size: v.size.trim(),
+      layer: v.layer,
+      finish: v.finish.trim(),
+      price: Number(v.price) || 0,
+      in_stock: Boolean(v.inStock),
+      images: v.images || [],
+      sort_order: idx + 1,
+      updated_at: nowIso,
+    }));
+
+    const { error: variantsError } = await supabase
+      .from('stole_variants')
+      .upsert(variantRows, { onConflict: 'id' });
+
+    if (variantsError) {
+      return { success: false, error: variantsError.message };
+    }
+
+    const { data: existingRows } = await supabase.from('stole_variants').select('id');
+    if (existingRows && Array.isArray(existingRows)) {
+      const keepIds = new Set(variantRows.map((r) => r.id));
+      const toDelete = existingRows.map((r: any) => r.id).filter((id: string) => !keepIds.has(id));
+      if (toDelete.length > 0) {
+        await supabase.from('stole_variants').delete().in('id', toDelete);
+      }
+    }
+
+    return { success: true };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Database connection error' };
   }
@@ -367,18 +397,19 @@ export function subscribeToStolesCatalog(
   window.addEventListener('storage', handleStorageEvent);
 
   const channel = supabase
-    .channel('stoles_catalog_realtime')
+    .channel('stoles_tables_realtime')
     .on(
       'postgres_changes',
-      {
-        event: '*',
-        schema: 'public',
-        table: 'sash_products',
-        filter: `slug=eq.${STOLES_DB_SLUG}`,
-      },
-      (payload) => {
-        const parsed = extractCatalogFromRow(payload.new);
-        if (parsed) onUpdate(parsed);
+      { event: '*', schema: 'public', table: 'stole_fabrics' },
+      () => {
+        fetchStolesCatalog().then(onUpdate);
+      }
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'stole_variants' },
+      () => {
+        fetchStolesCatalog().then(onUpdate);
       }
     )
     .subscribe();
