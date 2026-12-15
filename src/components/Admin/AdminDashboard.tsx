@@ -49,9 +49,11 @@ import {
   Upload,
   Image as ImageIcon,
   Star,
+  Flag,
   X
 } from 'lucide-react';
 import StolesAdminPanel from './StolesAdminPanel';
+import FlagsAdminPanel from './FlagsAdminPanel';
 import Link from 'next/link';
 
 interface AdminDashboardProps {
@@ -60,7 +62,7 @@ interface AdminDashboardProps {
 }
 
 export default function AdminDashboard({ user, onSignOut }: AdminDashboardProps) {
-  const [activeTab, setActiveTab] = useState<'overview' | 'enquiries' | 'products' | 'stoles' | 'security'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'enquiries' | 'products' | 'stoles' | 'flags' | 'security'>('overview');
 
   // Enquiries State
   const [enquiries, setEnquiries] = useState<CustomerEnquiry[]>([]);
@@ -973,6 +975,18 @@ export default function AdminDashboard({ user, onSignOut }: AdminDashboardProps)
               <span>Stoles Catalog</span>
             </button>
 
+            <button
+              onClick={() => setActiveTab('flags')}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-bold transition-all ${
+                activeTab === 'flags'
+                  ? 'bg-gradient-to-r from-[#dfad2d]/20 to-[#a87e14]/10 text-[#dfad2d] border border-[#dfad2d]/30'
+                  : 'text-gray-400 hover:text-white hover:bg-gray-800/40'
+              }`}
+            >
+              <Flag size={18} />
+              <span>Flags Catalog</span>
+            </button>
+
 
             <button
               onClick={() => setActiveTab('security')}
@@ -1008,6 +1022,7 @@ export default function AdminDashboard({ user, onSignOut }: AdminDashboardProps)
               { id: 'enquiries', label: `Quotes (${pendingCount})`, icon: Inbox },
               { id: 'products', label: 'Products', icon: Tags },
               { id: 'stoles', label: 'Stoles', icon: Sparkles },
+              { id: 'flags', label: 'Flags', icon: Flag },
               { id: 'security', label: 'Security', icon: ShieldCheck },
             ].map((t) => {
               const Icon = t.icon;
@@ -2028,6 +2043,9 @@ export default function AdminDashboard({ user, onSignOut }: AdminDashboardProps)
           )}
           {/* ================= TAB: STOLES CATALOG ================= */}
           {activeTab === 'stoles' && <StolesAdminPanel />}
+
+          {/* ================= TAB: FLAGS CATALOG ================= */}
+          {activeTab === 'flags' && <FlagsAdminPanel />}
 
           {/* ================= TAB 4: SECURITY & PASSKEY ================= */}
           {activeTab === 'security' && (

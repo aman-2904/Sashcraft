@@ -315,3 +315,241 @@ CREATE POLICY "Allow Delete on product-images"
     ON storage.objects
     FOR DELETE
     USING (bucket_id = 'product-images');
+
+-- ====================================================================
+-- 11. FLAGS DATABASE TABLES (flag_fabrics & flag_variants)
+-- ====================================================================
+CREATE TABLE IF NOT EXISTS public.flag_fabrics (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    short_name TEXT NOT NULL,
+    tagline TEXT NOT NULL,
+    description TEXT NOT NULL,
+    badge TEXT NOT NULL,
+    images JSONB DEFAULT '[]'::jsonb NOT NULL,
+    features JSONB DEFAULT '[]'::jsonb NOT NULL,
+    sort_order INTEGER DEFAULT 0 NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.flag_variants (
+    id TEXT PRIMARY KEY,
+    fabric_id TEXT NOT NULL REFERENCES public.flag_fabrics(id) ON DELETE CASCADE,
+    fabric_name TEXT NOT NULL,
+    size TEXT NOT NULL,
+    print_side TEXT NOT NULL,
+    price NUMERIC NOT NULL,
+    in_stock BOOLEAN DEFAULT true NOT NULL,
+    images JSONB DEFAULT '[]'::jsonb NOT NULL,
+    sort_order INTEGER DEFAULT 0 NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+ALTER TABLE public.flag_fabrics ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.flag_variants ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Public Read Access on flag_fabrics" ON public.flag_fabrics;
+CREATE POLICY "Public Read Access on flag_fabrics"
+    ON public.flag_fabrics FOR SELECT USING (true);
+
+DROP POLICY IF EXISTS "Allow All Updates on flag_fabrics" ON public.flag_fabrics;
+CREATE POLICY "Allow All Updates on flag_fabrics"
+    ON public.flag_fabrics FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Public Read Access on flag_variants" ON public.flag_variants;
+CREATE POLICY "Public Read Access on flag_variants"
+    ON public.flag_variants FOR SELECT USING (true);
+
+DROP POLICY IF EXISTS "Allow All Updates on flag_variants" ON public.flag_variants;
+CREATE POLICY "Allow All Updates on flag_variants"
+    ON public.flag_variants FOR ALL USING (true) WITH CHECK (true);
+
+-- Enable Realtime on flag_fabrics & flag_variants
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_publication_tables
+        WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'flag_fabrics'
+    ) THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE public.flag_fabrics;
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_publication_tables
+        WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'flag_variants'
+    ) THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE public.flag_variants;
+    END IF;
+END $$;
+
+-- Seed initial Flag Fabrics (ON CONFLICT DO NOTHING preserves Admin edits)
+INSERT INTO public.flag_fabrics (id, name, short_name, tagline, description, badge, images, features, sort_order)
+VALUES
+    (
+        'satin',
+        'Satin Fabric Flag',
+        'Satin Fabric',
+        'Glossy Indoor & Ceremonial Display',
+        'Ultra-smooth, high-luster satin fabric engineered for vibrant indoor ceremonial flags, stage backdrops, conference table flags, and institutional honors.',
+        'Indoor Gloss',
+        '["/images/sashes/satin-no-lace-1.jpg", "/hero-sash.jpg"]'::jsonb,
+        '["Rich glossy sheen for crisp indoor lighting", "High-definition single side sublimation print", "Available in 12\" × 24\" and 24\" × 36\" profiles", "Reinforced stitched edges for clean hanging"]'::jsonb,
+        1
+    ),
+    (
+        'heavy',
+        'Heavy Fabric Flag',
+        'Heavy Fabric',
+        'Durable Thick Ceremonial Weave',
+        'High-GSM thick woven fabric built for maximum durability, opaque richness, and both Single Side and Double Side printing across all standard sizes.',
+        'Single & Double Side',
+        '["/images/sashes/double-layer-with-lace-1.jpg", "/images/sashes/single-layer-no-lace-1.jpg"]'::jsonb,
+        '["Thick, opaque heavy-GSM woven textile", "Supports both Single Side & Double Side Print", "Available in 12\"×24\", 24\"×36\", and 36\"×60\" sizes", "Ideal for institutional parades, offices & events"]'::jsonb,
+        2
+    ),
+    (
+        'umbrella',
+        'Umbrella Fabric Flag',
+        'Umbrella Fabric',
+        'Weather-Resistant Outdoor Performance',
+        'Lightweight, water-repellent, wind-friendly umbrella taffeta fabric designed specifically for outdoor poles, rallies, and all-weather promotional displays.',
+        'Outdoor Weatherproof',
+        '["/images/sashes/single-layer-no-lace-1.jpg", "/hero-sash.jpg"]'::jsonb,
+        '["Weather-resistant & quick-drying outdoor weave", "Lightweight flutter even in gentle breeze", "Vibrant Single Side Print across 3 standard sizes", "Tear-resistant hemmed borders for pole mounting"]'::jsonb,
+        3
+    )
+ON CONFLICT (id) DO NOTHING;
+
+-- Seed initial Flag Variants (11 standard options)
+INSERT INTO public.flag_variants (id, fabric_id, fabric_name, size, print_side, price, in_stock, images, sort_order)
+VALUES
+    ('satin-12x24-single', 'satin', 'Satin Fabric Flag', '12" x 24"', 'Single Side Print', 249, true, '[]'::jsonb, 1),
+    ('satin-24x36-single', 'satin', 'Satin Fabric Flag', '24" x 36"', 'Single Side Print', 399, true, '[]'::jsonb, 2),
+    ('heavy-12x24-single', 'heavy', 'Heavy Fabric Flag', '12" x 24"', 'Single Side Print', 299, true, '[]'::jsonb, 3),
+    ('heavy-12x24-double', 'heavy', 'Heavy Fabric Flag', '12" x 24"', 'Double Side Print', 399, true, '[]'::jsonb, 4),
+    ('heavy-24x36-single', 'heavy', 'Heavy Fabric Flag', '24" x 36"', 'Single Side Print', 399, true, '[]'::jsonb, 5),
+    ('heavy-24x36-double', 'heavy', 'Heavy Fabric Flag', '24" x 36"', 'Double Side Print', 599, true, '[]'::jsonb, 6),
+    ('heavy-36x60-single', 'heavy', 'Heavy Fabric Flag', '36" x 60"', 'Single Side Print', 699, true, '[]'::jsonb, 7),
+    ('heavy-36x60-double', 'heavy', 'Heavy Fabric Flag', '36" x 60"', 'Double Side Print', 799, true, '[]'::jsonb, 8),
+    ('umbrella-12x24-single', 'umbrella', 'Umbrella Fabric Flag', '12" x 24"', 'Single Side Print', 299, true, '[]'::jsonb, 9),
+    ('umbrella-24x36-single', 'umbrella', 'Umbrella Fabric Flag', '24" x 36"', 'Single Side Print', 399, true, '[]'::jsonb, 10),
+    ('umbrella-36x60-single', 'umbrella', 'Umbrella Fabric Flag', '36" x 60"', 'Single Side Print', 599, true, '[]'::jsonb, 11)
+ON CONFLICT (id) DO NOTHING;
+
+-- ====================================================================
+-- 12. STOLES DATABASE TABLES (stole_fabrics & stole_variants)
+-- ====================================================================
+CREATE TABLE IF NOT EXISTS public.stole_fabrics (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    tagline TEXT NOT NULL,
+    description TEXT NOT NULL,
+    badge TEXT NOT NULL,
+    images JSONB DEFAULT '[]'::jsonb NOT NULL,
+    features JSONB DEFAULT '[]'::jsonb NOT NULL,
+    sort_order INTEGER DEFAULT 0 NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.stole_variants (
+    id TEXT PRIMARY KEY,
+    fabric_id TEXT NOT NULL REFERENCES public.stole_fabrics(id) ON DELETE CASCADE,
+    fabric_name TEXT NOT NULL,
+    size TEXT NOT NULL,
+    layer TEXT,
+    finish TEXT NOT NULL,
+    price NUMERIC NOT NULL,
+    in_stock BOOLEAN DEFAULT true NOT NULL,
+    images JSONB DEFAULT '[]'::jsonb NOT NULL,
+    sort_order INTEGER DEFAULT 0 NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+ALTER TABLE public.stole_fabrics ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.stole_variants ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Public Read Access on stole_fabrics" ON public.stole_fabrics;
+CREATE POLICY "Public Read Access on stole_fabrics"
+    ON public.stole_fabrics FOR SELECT USING (true);
+
+DROP POLICY IF EXISTS "Allow All Updates on stole_fabrics" ON public.stole_fabrics;
+CREATE POLICY "Allow All Updates on stole_fabrics"
+    ON public.stole_fabrics FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Public Read Access on stole_variants" ON public.stole_variants;
+CREATE POLICY "Public Read Access on stole_variants"
+    ON public.stole_variants FOR SELECT USING (true);
+
+DROP POLICY IF EXISTS "Allow All Updates on stole_variants" ON public.stole_variants;
+CREATE POLICY "Allow All Updates on stole_variants"
+    ON public.stole_variants FOR ALL USING (true) WITH CHECK (true);
+
+-- Enable Realtime on stole_fabrics & stole_variants
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_publication_tables
+        WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'stole_fabrics'
+    ) THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE public.stole_fabrics;
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_publication_tables
+        WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'stole_variants'
+    ) THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE public.stole_variants;
+    END IF;
+END $$;
+
+-- Seed initial Stole Fabrics (ON CONFLICT DO NOTHING preserves Admin edits)
+INSERT INTO public.stole_fabrics (id, name, tagline, description, badge, images, features, sort_order)
+VALUES
+    (
+        'heavy',
+        'Heavy Fabric',
+        'Structured Ceremonial Weave',
+        'Richly textured heavy-GSM ceremonial fabric with a crisp, dignified drape—tailored for formal graduations, honor societies, and institutional stoles.',
+        'Structured & Crisp',
+        '["/images/sashes/double-layer-with-lace-1.jpg", "/images/sashes/single-layer-no-lace-1.jpg"]'::jsonb,
+        '["High-GSM structured ceremonial weave", "Available in Single & Double Layer construction", "Precision-tailored edges with optional border lace & tassel", "Ideal for university convocations & formal honors"]'::jsonb,
+        1
+    ),
+    (
+        'satin',
+        'Satin Fabric',
+        'Lustrous Bridal-Grade Gloss',
+        'Smooth, ultra-glossy double-faced satin with a radiant sheen—lightweight, vibrant, and crafted for graduations, pageants, and milestone ceremonies.',
+        'Best Value',
+        '["/images/sashes/satin-with-lace-1.jpg", "/images/sashes/satin-no-lace-1.jpg", "/images/sashes/satin-lace-detail.jpg"]'::jsonb,
+        '["Ultra-glossy double-faced bridal-grade satin", "Lightweight, smooth drape for all-day comfort", "Optional scalloped golden border lace & tassel", "Vibrant colorfast finish for crisp embroidery & print"]'::jsonb,
+        2
+    ),
+    (
+        'velvet',
+        'Velvet Fabric',
+        'Royal Deep-Pile Plush',
+        'Opulent deep-pile micro-velvet crafted for VIP honorees, pageants, and prestigious ceremonial regalia with rich tactile luxury.',
+        'Luxury Regalia',
+        '["/images/sashes/velvet-with-lace-1.jpg", "/images/sashes/velvet-no-lace-1.jpg"]'::jsonb,
+        '["Luxurious deep-pile plush micro-velvet", "Commanding royal presence & rich tactile feel", "Available in 6\" × 76\" (Single/Double) & 5\" × 72\" profiles", "Hand-finished golden border lace & tassel options"]'::jsonb,
+        3
+    )
+ON CONFLICT (id) DO NOTHING;
+
+-- Seed initial Stole Variants (12 standard options)
+INSERT INTO public.stole_variants (id, fabric_id, fabric_name, size, layer, finish, price, in_stock, images, sort_order)
+VALUES
+    ('heavy-6x76-double-tassel', 'heavy', 'Heavy Fabric', '6" x 76"', 'Double Layer', 'With Tassel', 599, true, '[]'::jsonb, 1),
+    ('heavy-5x76-double-tassel', 'heavy', 'Heavy Fabric', '5" x 76"', 'Double Layer', 'With Tassel', 549, true, '[]'::jsonb, 2),
+    ('heavy-6x76-single-lace-tassel', 'heavy', 'Heavy Fabric', '6" x 76"', 'Single Layer', 'With Border Lace and Tassel', 549, true, '[]'::jsonb, 3),
+    ('heavy-5x76-single-no-lace-tassel', 'heavy', 'Heavy Fabric', '5" x 76"', 'Single Layer', 'Without Border Lace and Tassel', 449, true, '[]'::jsonb, 4),
+    ('satin-6x72-lace-tassel', 'satin', 'Satin Fabric', '6" x 72"', NULL, 'With Border Lace and Tassel', 349, true, '[]'::jsonb, 5),
+    ('satin-6x72-no-border-tassel', 'satin', 'Satin Fabric', '6" x 72"', NULL, 'Without Border & Tassel', 249, true, '[]'::jsonb, 6),
+    ('satin-5x72-lace-tassel', 'satin', 'Satin Fabric', '5" x 72"', NULL, 'With Border Lace and Tassel', 299, true, '[]'::jsonb, 7),
+    ('satin-5x72-no-border-tassel', 'satin', 'Satin Fabric', '5" x 72"', NULL, 'Without Border & Tassel', 249, true, '[]'::jsonb, 8),
+    ('velvet-6x76-double-lace-tassel', 'velvet', 'Velvet Fabric', '6" x 76"', 'Double Layer', 'With Border Lace and Tassel', 799, true, '[]'::jsonb, 9),
+    ('velvet-6x76-single-lace-tassel', 'velvet', 'Velvet Fabric', '6" x 76"', 'Single Layer', 'With Border Lace and Tassel', 699, true, '[]'::jsonb, 10),
+    ('velvet-5x72-lace-tassel', 'velvet', 'Velvet Fabric', '5" x 72"', NULL, 'With Border Lace and Tassel', 699, true, '[]'::jsonb, 11),
+    ('velvet-5x72-no-lace-tassel', 'velvet', 'Velvet Fabric', '5" x 72"', NULL, 'Without Border Lace and Tassel', 599, true, '[]'::jsonb, 12)
+ON CONFLICT (id) DO NOTHING;

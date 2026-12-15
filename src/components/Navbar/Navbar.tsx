@@ -22,7 +22,7 @@ export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const isHome = pathname === '/';
-  const isCategory = pathname.startsWith('/sashes') || pathname.startsWith('/categories') || pathname.startsWith('/stoles');
+  const isCategory = pathname.startsWith('/sashes') || pathname.startsWith('/categories') || pathname.startsWith('/stoles') || pathname.startsWith('/flags');
 
   useEffect(() => {
     // 1. Initial Wishlist count and listener
@@ -183,7 +183,16 @@ export default function Navbar() {
                 <a href="#" className="px-4 py-2.5 text-[14px] font-semibold text-gray-700 hover:text-[#b8860b] hover:bg-[#fdfaf2] rounded-xl transition-colors whitespace-nowrap">Gowns & Caps</a>
                 <a href="#" className="px-4 py-2.5 text-[14px] font-semibold text-gray-700 hover:text-[#b8860b] hover:bg-[#fdfaf2] rounded-xl transition-colors whitespace-nowrap">Custom Aprons & Tees</a>
                 <a href="#" className="px-4 py-2.5 text-[14px] font-semibold text-gray-700 hover:text-[#b8860b] hover:bg-[#fdfaf2] rounded-xl transition-colors whitespace-nowrap">Jute & Tote Bags</a>
-                <a href="#" className="px-4 py-2.5 text-[14px] font-semibold text-gray-700 hover:text-[#b8860b] hover:bg-[#fdfaf2] rounded-xl transition-colors whitespace-nowrap">Flags</a>
+                <Link
+                  href="/flags"
+                  className={`px-4 py-2.5 text-[14px] font-semibold rounded-xl transition-colors whitespace-nowrap ${
+                    pathname === '/flags'
+                      ? 'text-[#b8860b] bg-[#fdfaf2] font-bold'
+                      : 'text-gray-700 hover:text-[#b8860b] hover:bg-[#fdfaf2]'
+                  }`}
+                >
+                  Flags
+                </Link>
               </div>
             </div>
           </li>
@@ -418,7 +427,19 @@ export default function Navbar() {
                   <li><a href="#" className="text-gray-600 hover:text-[#b8860b] text-[15px] font-semibold block py-1 mt-1">Gowns & Caps</a></li>
                   <li><a href="#" className="text-gray-600 hover:text-[#b8860b] text-[15px] font-semibold block py-1 mt-1">Custom Aprons & Tees</a></li>
                   <li><a href="#" className="text-gray-600 hover:text-[#b8860b] text-[15px] font-semibold block py-1 mt-1">Jute & Tote Bags</a></li>
-                  <li><a href="#" className="text-gray-600 hover:text-[#b8860b] text-[15px] font-semibold block py-1 mt-1">Flags</a></li>
+                  <li>
+                    <Link
+                      href="/flags"
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      className={`text-[15px] font-semibold block py-1 mt-1 ${
+                        pathname === '/flags'
+                          ? 'text-[#b8860b] font-bold'
+                          : 'text-gray-600 hover:text-[#b8860b]'
+                      }`}
+                    >
+                      Flags
+                    </Link>
+                  </li>
                 </ul>
               )}
             </li>
