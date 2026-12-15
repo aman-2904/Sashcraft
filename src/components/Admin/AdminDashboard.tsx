@@ -51,6 +51,7 @@ import {
   Star,
   X
 } from 'lucide-react';
+import StolesAdminPanel from './StolesAdminPanel';
 import Link from 'next/link';
 
 interface AdminDashboardProps {
@@ -59,7 +60,7 @@ interface AdminDashboardProps {
 }
 
 export default function AdminDashboard({ user, onSignOut }: AdminDashboardProps) {
-  const [activeTab, setActiveTab] = useState<'overview' | 'enquiries' | 'products' | 'security'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'enquiries' | 'products' | 'stoles' | 'security'>('overview');
 
   // Enquiries State
   const [enquiries, setEnquiries] = useState<CustomerEnquiry[]>([]);
@@ -960,6 +961,18 @@ export default function AdminDashboard({ user, onSignOut }: AdminDashboardProps)
               <span>Products & Pricing</span>
             </button>
 
+            <button
+              onClick={() => setActiveTab('stoles')}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-bold transition-all ${
+                activeTab === 'stoles'
+                  ? 'bg-gradient-to-r from-[#dfad2d]/20 to-[#a87e14]/10 text-[#dfad2d] border border-[#dfad2d]/30'
+                  : 'text-gray-400 hover:text-white hover:bg-gray-800/40'
+              }`}
+            >
+              <Sparkles size={18} />
+              <span>Stoles Catalog</span>
+            </button>
+
 
             <button
               onClick={() => setActiveTab('security')}
@@ -994,6 +1007,7 @@ export default function AdminDashboard({ user, onSignOut }: AdminDashboardProps)
               { id: 'overview', label: 'Overview', icon: LayoutDashboard },
               { id: 'enquiries', label: `Quotes (${pendingCount})`, icon: Inbox },
               { id: 'products', label: 'Products', icon: Tags },
+              { id: 'stoles', label: 'Stoles', icon: Sparkles },
               { id: 'security', label: 'Security', icon: ShieldCheck },
             ].map((t) => {
               const Icon = t.icon;
@@ -2012,6 +2026,9 @@ export default function AdminDashboard({ user, onSignOut }: AdminDashboardProps)
               </div>
             </div>
           )}
+          {/* ================= TAB: STOLES CATALOG ================= */}
+          {activeTab === 'stoles' && <StolesAdminPanel />}
+
           {/* ================= TAB 4: SECURITY & PASSKEY ================= */}
           {activeTab === 'security' && (
             <div className="space-y-6 max-w-4xl">

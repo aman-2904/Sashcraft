@@ -26,6 +26,7 @@ ALTER TABLE public.sash_products ADD COLUMN IF NOT EXISTS name TEXT;
 ALTER TABLE public.sash_products ADD COLUMN IF NOT EXISTS images JSONB;
 ALTER TABLE public.sash_products ADD COLUMN IF NOT EXISTS with_lace_images JSONB;
 ALTER TABLE public.sash_products ADD COLUMN IF NOT EXISTS without_lace_images JSONB;
+ALTER TABLE public.sash_products ADD COLUMN IF NOT EXISTS config JSONB;
 
 -- Keep title and name synchronized for seamless compatibility
 UPDATE public.sash_products
@@ -284,3 +285,33 @@ ON CONFLICT (slug) DO UPDATE SET
     with_lace_discounted = EXCLUDED.with_lace_discounted,
     in_stock = EXCLUDED.in_stock,
     updated_at = now();
+
+-- 10. Create Supabase Storage bucket `product-images` for uploaded product & stole photos
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('product-images', 'product-images', true)
+ON CONFLICT (id) DO UPDATE SET public = true;
+
+DROP POLICY IF EXISTS "Public Read Access on product-images" ON storage.objects;
+CREATE POLICY "Public Read Access on product-images"
+    ON storage.objects
+    FOR SELECT
+    USING (bucket_id = 'product-images');
+
+DROP POLICY IF EXISTS "Allow Upload to product-images" ON storage.objects;
+CREATE POLICY "Allow Upload to product-images"
+    ON storage.objects
+    FOR INSERT
+    WITH CHECK (bucket_id = 'product-images');
+
+DROP POLICY IF EXISTS "Allow Update on product-images" ON storage.objects;
+CREATE POLICY "Allow Update on product-images"
+    ON storage.objects
+    FOR UPDATE
+    USING (bucket_id = 'product-images')
+    WITH CHECK (bucket_id = 'product-images');
+
+DROP POLICY IF EXISTS "Allow Delete on product-images" ON storage.objects;
+CREATE POLICY "Allow Delete on product-images"
+    ON storage.objects
+    FOR DELETE
+    USING (bucket_id = 'product-images');
